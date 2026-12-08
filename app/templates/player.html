@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="player">
+    <h1>{{ title }}</h1>
+    <video controls playsinline autoplay muted aria-label="{{ title }}">
+      <source src="{{ media_url }}" type="video/mp4">
+      Your browser does not support HTML video.
+    </video>
+  </main>
+</body>
+</html>
