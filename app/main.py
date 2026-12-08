@@ -6,17 +6,22 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import SessionLocal
-from app.models import QRCode, Video
+from app.models import QRCode, Scan, Video
 from app.storage import get_video_storage
 
 app_dir = Path(__file__).resolve().parent
 app = FastAPI(title="QR Video")
 app.state.settings = Settings()
+limiter = Limiter(key_func=get_remote_address, key_style="endpoint")
+app.state.limiter = limiter
 app.mount("/static", StaticFiles(directory=app_dir / "static"), name="static")
 templates = Jinja2Templates(directory=app_dir / "templates")
 
@@ -29,23 +34,50 @@ def get_session() -> Iterator[Session]:
 DatabaseSession = Annotated[Session, Depends(get_session, scope="function")]
 
 
+@app.exception_handler(RateLimitExceeded)
+def too_many_requests(request: Request, _error: RateLimitExceeded) -> Response:
+    return templates.TemplateResponse(request, "rate_limited.html", status_code=429)
+
+
+def browser_family(user_agent: str) -> str | None:
+    if not user_agent:
+        return None
+
+    # Keep a broad browser label and discard the raw header and its version or device details.
+    for family, markers in (
+        ("Edge", ("Edg/", "EdgA/", "EdgiOS/")),
+        ("Opera", ("OPR/", "OPT/")),
+        ("Samsung Internet", ("SamsungBrowser/",)),
+        ("Firefox", ("Firefox/", "FxiOS/")),
+        ("Chrome", ("Chrome/", "CriOS/", "Chromium/")),
+        ("Safari", ("Safari/",)),
+    ):
+        if any(marker in user_agent for marker in markers):
+            return family
+    return "Other"
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
 @app.get("/v/{code}", response_class=HTMLResponse)
+@limiter.limit("60/minute")
 def player(request: Request, code: str, session: DatabaseSession) -> Response:
     video = session.scalar(
         select(Video).join(QRCode).where(QRCode.code == code, QRCode.is_active.is_(True))
     )
     if video is None:
         return templates.TemplateResponse(request, "not_found.html", status_code=404)
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request,
         "player.html",
         {"title": video.title, "media_url": request.url_for("media", file=video.file_path).path},
     )
+    session.add(Scan(code=code, user_agent=browser_family(request.headers.get("user-agent", ""))))
+    session.commit()
+    return response
 
 
 @app.head("/media/{file}", include_in_schema=False, name="media_head")
