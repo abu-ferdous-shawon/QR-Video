@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video admin · QR Video</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="admin">
+    <h1>Video admin</h1>
+    <section class="admin-panel" aria-labelledby="upload-heading">
+      <h2 id="upload-heading">Upload video</h2>
+      <form method="post" action="/admin/upload" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="title">Title</label>
+        <input id="title" name="title" maxlength="200" required>
+        <label for="video">MP4 file</label>
+        <input id="video" name="video" type="file" accept=".mp4,video/mp4" aria-describedby="size-limit" required>
+        <small id="size-limit">Maximum {{ "{:,}".format(max_upload_bytes) }} bytes</small>
+        <button type="submit">Upload video</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="videos-heading">
+      <h2 id="videos-heading">Videos and QR codes</h2>
+      {% for video, qr, scans in rows %}
+      <article class="admin-panel">
+        <h3>{{ video.title }}</h3>
+        {% if qr %}
+        <p><code>{{ qr.code }}</code> · {{ "Active" if qr.is_active else "Disabled" }} · {{ scans }} {{ "scan" if scans == 1 else "scans" }}</p>
+        <div class="admin-actions">
+          <a href="/admin/codes/{{ qr.code }}/qr/png">Download PNG</a>
+          <a href="/admin/codes/{{ qr.code }}/qr/svg">Download SVG</a>
+          <form method="post" action="/admin/codes/{{ qr.code }}/status">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="active" value="{{ 'false' if qr.is_active else 'true' }}">
+            <button type="submit">{{ "Disable" if qr.is_active else "Enable" }} code</button>
+          </form>
+        </div>
+        {% if videos | length > 1 %}
+        <form class="admin-reassign" method="post" action="/admin/codes/{{ qr.code }}/reassign">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <label for="target-{{ qr.code }}">Reassign {{ qr.code }} to</label>
+          <select id="target-{{ qr.code }}" name="video_id" required>
+            <option value="">Choose a video</option>
+            {% for target in videos if target.id != video.id %}
+            <option value="{{ target.id }}">{{ target.title }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit">Reassign code</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <p>No QR code assigned.</p>
+        {% endif %}
+      </article>
+      {% else %}
+      <p>No videos yet.</p>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

@@ -51,6 +51,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
 def test_player_renders_active_video(client: TestClient) -> None:
     response = client.get("/v/active01")
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
     assert "Test &lt;clip&gt;" in response.text
     assert "<video controls playsinline autoplay muted aria-label=" in response.text
     assert "<button" not in response.text
@@ -62,6 +63,7 @@ def test_player_renders_active_video(client: TestClient) -> None:
 def test_inactive_and_unknown_codes_return_html_404(client: TestClient, code: str) -> None:
     response = client.get(f"/v/{code}")
     assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
     assert "Video unavailable" in response.text
 
 

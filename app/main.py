@@ -1,4 +1,3 @@
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 
@@ -12,8 +11,9 @@ from slowapi.util import get_remote_address
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.admin import router as admin_router
 from app.config import Settings
-from app.db import SessionLocal
+from app.db import get_session
 from app.models import QRCode, Scan, Video
 from app.storage import get_video_storage
 
@@ -24,11 +24,8 @@ limiter = Limiter(key_func=get_remote_address, key_style="endpoint")
 app.state.limiter = limiter
 app.mount("/static", StaticFiles(directory=app_dir / "static"), name="static")
 templates = Jinja2Templates(directory=app_dir / "templates")
-
-
-def get_session() -> Iterator[Session]:
-    with SessionLocal() as session:
-        yield session
+app.state.templates = templates
+app.include_router(admin_router)
 
 
 DatabaseSession = Annotated[Session, Depends(get_session, scope="function")]
@@ -69,11 +66,14 @@ def player(request: Request, code: str, session: DatabaseSession) -> Response:
         select(Video).join(QRCode).where(QRCode.code == code, QRCode.is_active.is_(True))
     )
     if video is None:
-        return templates.TemplateResponse(request, "not_found.html", status_code=404)
+        return templates.TemplateResponse(
+            request, "not_found.html", status_code=404, headers={"Cache-Control": "no-store"}
+        )
     response = templates.TemplateResponse(
         request,
         "player.html",
         {"title": video.title, "media_url": request.url_for("media", file=video.file_path).path},
+        headers={"Cache-Control": "no-store"},
     )
     session.add(Scan(code=code, user_agent=browser_family(request.headers.get("user-agent", ""))))
     session.commit()

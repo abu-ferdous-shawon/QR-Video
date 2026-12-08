@@ -1,9 +1,10 @@
+from collections.abc import Iterator
 from pathlib import Path
 from sqlite3 import Connection
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import Settings
 
@@ -33,3 +34,8 @@ def enable_sqlite_foreign_keys(connection: Connection, _record: object) -> None:
 
 engine = create_database_engine(Settings().database_url)
 SessionLocal = sessionmaker(bind=engine)
+
+
+def get_session() -> Iterator[Session]:
+    with SessionLocal() as session:
+        yield session

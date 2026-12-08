@@ -9,3 +9,5 @@ qrcode==8.2
 Pillow==13.0.0
 Jinja2==3.1.6
 slowapi==0.1.10
+python-multipart==0.0.34
+itsdangerous==2.2.0
