@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -10,10 +11,12 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.admin import router as admin_router
 from app.config import Settings
 from app.db import get_session
+from app.http import HTTPMiddleware
 from app.models import QRCode, Scan, Video
 from app.storage import get_video_storage
 
@@ -25,10 +28,24 @@ app.state.limiter = limiter
 app.mount("/static", StaticFiles(directory=app_dir / "static"), name="static")
 templates = Jinja2Templates(directory=app_dir / "templates")
 app.state.templates = templates
+app.add_middleware(HTTPMiddleware)
 app.include_router(admin_router)
 
 
 DatabaseSession = Annotated[Session, Depends(get_session, scope="function")]
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, error: StarletteHTTPException) -> Response:
+    if error.status_code == 500:
+        return templates.TemplateResponse(
+            request, "server_error.html", status_code=500, headers={"Cache-Control": "no-store"}
+        )
+    if error.status_code == 404 and request.scope.get("endpoint") is None:
+        return templates.TemplateResponse(
+            request, "not_found.html", status_code=404, headers={"Cache-Control": "no-store"}
+        )
+    return await http_exception_handler(request, error)
 
 
 @app.exception_handler(RateLimitExceeded)
